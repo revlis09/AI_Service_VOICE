@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>voice. | 학생 건의문 작성 도우미</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+    <div class="container">
+        <!-- EDITORIAL HEADER (Korean links, spacious styling) -->
+        <header>
+            <nav class="header-nav">
+                <a href="#" class="nav-link">둘러보기</a>
+                <a href="#" class="nav-link">서비스 소개</a>
+                <a href="#" class="nav-link">이용 안내</a>
+            </nav>
+
+            <div class="logo-center">
+                <a href="/">voice.</a>
+            </div>
+
+            <!-- User Selector Widget -->
+            <div class="user-widget">
+                <span class="user-label">현재 학생</span>
+                <select id="userSelect" class="user-selector" onchange="onUserChange()">
+                    <option value="">프로필 선택</option>
+                    {% for user in users %}
+                    <option value="{{ user.id }}">{{ user.grade }} {{ user.name }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn-register-profile" onclick="openRegisterModal()">등록</button>
+            </div>
+        </header>
+
+        <!-- HERO TITLE AREA (Large watermark decoration) -->
+        <div class="hero-container">
+            <div class="hero-bg-text">your voice</div>
+            <div class="hero-subtitle">학생 건의 정제 플랫폼</div>
+        </div>
+
+        <!-- MAIN APP GRID (WRITE & ANALYZE) -->
+        <div class="app-grid">
+            <!-- Left Panel: Raw Input Form -->
+            <div class="panel">
+                <h3 class="panel-title">불편사항 건의하기</h3>
+
+                <!-- 패널 내 학생 프로필 선택 영역 -->
+                <div class="inline-profile-row">
+                    <div class="inline-profile-left">
+                        <span class="inline-profile-icon">👤</span>
+                        <label class="inline-profile-label">작성 학생</label>
+                        <select id="panelUserSelect" class="inline-user-select" onchange="syncUserSelect('panel')">
+                            <option value="">-- 프로필 선택 --</option>
+                            {% for user in users %}
+                            <option value="{{ user.id }}">{{ user.grade }} {{ user.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button class="inline-register-btn" onclick="openRegisterModal()">+ 새 프로필</button>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1.5rem;">
+                    <label class="form-label" for="originalInput">학교 생활이나 일상에서 마주하는 일상적인 불편함, 건의하고 싶은 의견을 격식 없이 편하게 적어 주세요.</label>
+                    <textarea 
+                        id="originalInput" 
+                        class="textarea-input" 
+                        placeholder="예: 우리 교실 에어컨 진짜 냄새나고 바람 약해요. 필터 청소 좀 해주시든지 교체좀 해주셈 개더움"
+                        oninput="updateCharCount()"
+                        maxlength="1000"
+                    ></textarea>
+                    <div class="char-counter"><span id="charCount">0</span>/1000자</div>
+                </div>
+                <button id="submitBtn" class="action-btn" onclick="submitSuggestion()" disabled>
+                    ai 건의문 다듬기 →
+                </button>
+                <p id="btnHint" style="text-align:center; font-size:0.85rem; color:var(--primary); margin-top:0.75rem;">⬆ 위에서 학생 프로필을 먼저 선택해 주세요.</p>
+            </div>
+
+            <!-- Right Panel: Refined Output -->
+            <div class="panel" style="position: relative;">
+                <h3 class="panel-title">ai 정제 결과</h3>
+                
+                <!-- Output Loading / Placeholder -->
+                <div id="outputPlaceholder" class="output-placeholder">
+                    <i>💡</i>
+                    <p style="font-size: 1.1rem; line-height: 1.6;">왼쪽에 건의 내용을 작성한 후<br>'ai 건의문 다듬기' 버튼을 누르면 정식 문건이 생성됩니다.</p>
+                </div>
+
+                <!-- Result View (Hidden initially) -->
+                <div id="resultView" style="display: none; height: 100%;">
+                    <button class="copy-btn" onclick="copyRefinedText()">
+                        복사하기 →
+                    </button>
+
+                    <div class="badge-row">
+                        <span id="badgeCategory" class="badge">🏷️ 카테고리</span>
+                        <span id="badgeTone" class="badge">🗣️ 톤 분석</span>
+                        <span id="badgeModel" class="badge badge-model">🤖 로컬 ml 연동</span>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 1.25rem;">
+                        <label class="form-label">정제된 제목</label>
+                        <div id="refinedTitle" class="ai-output-box title-box"></div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 1rem;">
+                        <label class="form-label">정제된 공식 내용</label>
+                        <div id="refinedContent" class="ai-output-box content-box"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SUGGESTIONS BOARD SECTION (Dust Rose Background) -->
+        <section class="suggestions-board-section">
+            <div class="board-header">
+                <div class="board-subtitle">모든 목소리</div>
+                <div class="board-title">학생들의 목소리</div>
+            </div>
+
+            <!-- Controls row (filters and search) -->
+            <div class="board-controls">
+                <div class="category-filters">
+                    <button class="filter-chip active" onclick="filterCategory('전체', this)">전체</button>
+                    <button class="filter-chip" onclick="filterCategory('시설', this)">시설</button>
+                    <button class="filter-chip" onclick="filterCategory('급식', this)">급식</button>
+                    <button class="filter-chip" onclick="filterCategory('학업/수업', this)">학업/수업</button>
+                    <button class="filter-chip" onclick="filterCategory('교칙/생활', this)">교칙/생활</button>
+                    <button class="filter-chip" onclick="filterCategory('기타', this)">기타</button>
+                </div>
+
+                <div class="search-box-container">
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        class="search-box-input" 
+                        placeholder="검색어를 입력하세요..." 
+                        oninput="onSearchInput()"
+                    >
+                </div>
+            </div>
+
+            <!-- Suggestion Grid Cards -->
+            <div id="cardsGrid" class="cards-grid">
+                {% if suggestions|length == 0 %}
+                <div style="grid-column: 1/-1; text-align: center; padding: 4rem; color: rgba(255, 255, 255, 0.8);">
+                    <p style="font-size: 1.15rem; margin-bottom: 0.5rem; font-weight: 600;">등록된 건의문이 없습니다.</p>
+                    <p style="font-size: 0.85rem; opacity: 0.8;">첫 번째 건의안을 작성하여 정제된 문장을 확인해보세요!</p>
+                </div>
+                {% else %}
+                    {% for sug in suggestions %}
+                    <div class="suggestion-card" onclick="viewDetail({{ sug.id }}, '{{ sug.category }}', '{{ sug.created_at.strftime('%Y-%m-%d %H:%M') }}')">
+                        <div class="card-top">
+                            <span class="category-badge {% if sug.category == '시설' %}badge-facilities{% elif sug.category == '급식' %}badge-meals{% elif sug.category == '학업/수업' %}badge-academics{% elif sug.category == '교칙/생활' %}badge-rules{% else %}badge-other{% endif %}">
+                                🌿 {{ sug.category }}
+                            </span>
+                            <span class="card-date">{{ sug.created_at.strftime('%Y-%m-%d') }}</span>
+                        </div>
+                        <div class="card-body">
+                            <h4 class="card-title">{{ sug.generated_title }}</h4>
+                            <p class="card-desc">{{ sug.original_text }}</p>
+                        </div>
+                        <div class="card-bottom">
+                            <div class="author-area">
+                                <div class="author-circle">{{ sug.user.name[0] }}</div>
+                                <span class="author-name">{{ sug.user.grade }} {{ sug.user.name }}</span>
+                            </div>
+                            <button class="card-action-btn delete-btn" onclick="event.stopPropagation(); deleteSuggestion({{ sug.id }})">삭제</button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <!-- MODAL 1: REGISTER USER PROFILE -->
+    <div id="registerModal" class="modal">
+        <div class="modal-content">
+            <button class="close-btn" onclick="closeRegisterModal()">&times;</button>
+            <div class="modal-header">
+                <h3 class="modal-title">프로필 등록</h3>
+                <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">건의안 작성을 원하는 학생의 프로필을 추가합니다.</p>
+            </div>
+            
+            <div class="reg-form-group">
+                <label class="form-label" for="regGrade">학년 및 구분</label>
+                <input type="text" id="regGrade" class="reg-input" placeholder="예: 2학년 3반, 3학년">
+            </div>
+
+            <div class="reg-form-group">
+                <label class="form-label" for="regName">이름</label>
+                <input type="text" id="regName" class="reg-input" placeholder="예: 김건우, 이지은">
+            </div>
+
+            <button class="action-btn" style="margin-top: 1rem;" onclick="registerUser()">
+                프로필 생성 완료
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL 2: SUGGESTION COMPARE DETAIL -->
+    <div id="detailModal" class="modal">
+        <div class="modal-content">
+            <button class="close-btn" onclick="closeDetailModal()">&times;</button>
+            <div class="modal-header">
+                <span id="detailCategory" class="category-badge badge-facilities" style="display: inline-block; margin-bottom: 0.75rem;">시설</span>
+                <h3 id="detailTitle" class="modal-title" style="margin-top: 0.25rem;">건의문 상세 보기</h3>
+                <div class="modal-meta">
+                    <span id="detailAuthor">작성자: 2학년 3반 홍길동</span>
+                    <span id="detailDate">작성일: 2026-06-08</span>
+                </div>
+            </div>
+
+            <div class="compare-grid">
+                <!-- Left: Original (Before) -->
+                <div class="compare-box" style="border-top: 4px solid var(--primary);">
+                    <div class="compare-title">학생 작성 원문</div>
+                    <div id="detailOriginal" class="compare-content"></div>
+                </div>
+
+                <!-- Right: AI Refined (After) -->
+                <div class="compare-box" style="border-top: 4px solid #10b981;">
+                    <div class="compare-title">정제된 공식 제출서</div>
+                    <div id="detailGenerated" class="compare-content" style="background: rgba(16, 185, 129, 0.02);"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">알림 메시지</div>
+
+    <!-- JAVASCRIPT CONTROLLER -->
+    <script>
+        let currentCategory = '전체';
+        let searchTimeout = null;
+
+        // 실시간 입력 카운터 및 버튼 조절 (panelUserSelect 기준)
+        function updateCharCount() {
+            const val = document.getElementById('originalInput').value;
+            document.getElementById('charCount').innerText = val.length;
+            
+            const userId = document.getElementById('panelUserSelect').value;
+            const submitBtn = document.getElementById('submitBtn');
+            const hint = document.getElementById('btnHint');
+            
+            if (userId && val.trim().length >= 5) {
+                submitBtn.removeAttribute('disabled');
+                if (hint) hint.style.display = 'none';
+            } else {
+                submitBtn.setAttribute('disabled', 'true');
+                if (hint) hint.style.display = 'block';
+                if (hint && userId) hint.innerText = '⬆ 내용을 5자 이상 입력해 주세요.';
+                if (hint && !userId) hint.innerText = '⬆ 위에서 학생 프로필을 먼저 선택해 주세요.';
+            }
+        }
+
+        // 두 드롭다운(헤더 + 패널) 동기화
+        function syncUserSelect(source) {
+            if (source === 'panel') {
+                const val = document.getElementById('panelUserSelect').value;
+                document.getElementById('userSelect').value = val;
+            } else {
+                const val = document.getElementById('userSelect').value;
+                document.getElementById('panelUserSelect').value = val;
+            }
+            updateCharCount();
+        }
+
+        function onUserChange() {
+            syncUserSelect('header');
+        }
+
+        // 토스트 알림
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.innerText = message;
+            toast.classList.add('active');
+            setTimeout(() => {
+                toast.classList.remove('active');
+            }, 3000);
+        }
+
+        // 모달 관리
+        function openRegisterModal() {
+            document.getElementById('registerModal').classList.add('active');
+        }
+        function closeRegisterModal() {
+            document.getElementById('registerModal').classList.remove('active');
+        }
+        function closeDetailModal() {
+            document.getElementById('detailModal').classList.remove('active');
+        }
+
+        // 학생 프로필 생성 API
+        async function registerUser() {
+            const grade = document.getElementById('regGrade').value.trim();
+            const name = document.getElementById('regName').value.trim();
+
+            if (!grade || !name) {
+                showToast("학년과 이름을 모두 입력해 주세요.");
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, grade })
+                });
+
+                if (response.ok) {
+                    const user = await response.json();
+
+                    // 헤더 드롭다운에 추가
+                    const headerSelect = document.getElementById('userSelect');
+                    const opt1 = document.createElement('option');
+                    opt1.value = user.id;
+                    opt1.text = `${user.grade} ${user.name}`;
+                    headerSelect.add(opt1);
+                    headerSelect.value = user.id;
+
+                    // 패널 드롭다운에도 추가 및 자동 선택
+                    const panelSelect = document.getElementById('panelUserSelect');
+                    const opt2 = document.createElement('option');
+                    opt2.value = user.id;
+                    opt2.text = `${user.grade} ${user.name}`;
+                    panelSelect.add(opt2);
+                    panelSelect.value = user.id;
+
+                    closeRegisterModal();
+                    document.getElementById('regGrade').value = '';
+                    document.getElementById('regName').value = '';
+                    
+                    showToast(`${user.name} 학생 프로필이 선택되었습니다.`);
+                    updateCharCount();
+                } else {
+                    showToast("프로필 등록에 실패했습니다.");
+                }
+            } catch (err) {
+                console.error(err);
+                showToast("통신 오류가 발생했습니다.");
+            }
+        }
+
+        // 건의안 생성 및 정제 API
+        async function submitSuggestion() {
+            const userId = document.getElementById('panelUserSelect').value;
+            const originalText = document.getElementById('originalInput').value.trim();
+
+            if (!userId) {
+                showToast("패널에서 학생 프로필을 먼저 선택해 주세요.");
+                return;
+            }
+            if (originalText.length < 5) {
+                showToast("건의 내용을 최소 5자 이상 작성해 주세요.");
+                return;
+            }
+
+            const submitBtn = document.getElementById('submitBtn');
+            const placeholder = document.getElementById('outputPlaceholder');
+            const resultView = document.getElementById('resultView');
+
+            submitBtn.setAttribute('disabled', 'true');
+            submitBtn.innerHTML = `
+                <div class="loading-dots">
+                    정제 중<span></span><span></span><span></span>
+                </div>
+            `;
+            placeholder.style.display = 'flex';
+            placeholder.innerHTML = `
+                <div class="loading-dots" style="font-size: 1.2rem; color: var(--primary);">
+                    문단 톤 조율 중<span></span><span></span><span></span>
+                </div>
+                <p style="margin-top: 1rem; color: var(--text-muted); font-size: 0.85rem;">HuggingFace 모델을 활용하여 비속어를 여과하고 양식을 생성하고 있습니다.</p>
+            `;
+            resultView.style.display = 'none';
+
+            try {
+                const response = await fetch('/api/suggestions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: parseInt(userId), original_text: originalText })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+
+                    document.getElementById('badgeCategory').innerText = `🏷️ ${data.category}`;
+                    
+                    const badgeTone = document.getElementById('badgeTone');
+                    badgeTone.innerText = `🗣️ ${data.tone_label}`;
+
+                    document.getElementById('refinedTitle').innerText = data.generated_title;
+                    document.getElementById('refinedContent').innerText = data.generated_content;
+
+                    placeholder.style.display = 'none';
+                    resultView.style.display = 'block';
+
+                    showToast("성공적으로 건의안이 생성되어 건의함에 등록되었습니다!");
+                    fetchSuggestions();
+                } else {
+                    showToast("정제 처리에 실패했습니다.");
+                    resetPlaceholder();
+                }
+            } catch (err) {
+                console.error(err);
+                showToast("네트워크 에러가 발생했습니다.");
+                resetPlaceholder();
+            } finally {
+                submitBtn.removeAttribute('disabled');
+                submitBtn.innerHTML = `ai 건의문 다듬기 →`;
+                updateCharCount();
+            }
+        }
+
+        function resetPlaceholder() {
+            const placeholder = document.getElementById('outputPlaceholder');
+            placeholder.style.display = 'flex';
+            placeholder.innerHTML = `
+                <i>💡</i>
+                <p style="font-size: 1.1rem; line-height: 1.6;">왼쪽에 건의 내용을 작성한 후<br>'ai 건의문 다듬기' 버튼을 누르면 정식 문건이 생성됩니다.</p>
+            `;
+        }
+
+        // 복사하기
+        function copyRefinedText() {
+            const title = document.getElementById('refinedTitle').innerText;
+            const content = document.getElementById('refinedContent').innerText;
+            
+            const fullText = `제목: ${title}\n\n${content}`;
+            
+            navigator.clipboard.writeText(fullText).then(() => {
+                showToast("다듬어진 건의문이 클립보드에 복사되었습니다.");
+            }).catch(err => {
+                showToast("복사 실패했습니다.");
+            });
+        }
+
+        // 목록 조회 및 검색
+        async function fetchSuggestions() {
+            const searchQuery = document.getElementById('searchInput').value.trim();
+            let url = `/api/suggestions?category=${encodeURIComponent(currentCategory)}`;
+            if (searchQuery) {
+                url += `&search=${encodeURIComponent(searchQuery)}`;
+            }
+
+            try {
+                const response = await fetch(url);
+                if (response.ok) {
+                    const suggestions = await response.json();
+                    renderSuggestions(suggestions);
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        function filterCategory(category, element) {
+            currentCategory = category;
+            
+            document.querySelectorAll('.filter-chip').forEach(chip => {
+                chip.classList.remove('active');
+            });
+            element.classList.add('active');
+
+            fetchSuggestions();
+        }
+
+        function onSearchInput() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                fetchSuggestions();
+            }, 300);
+        }
+
+        // 건의 카드 목록 동적 렌더링
+        function renderSuggestions(list) {
+            const grid = document.getElementById('cardsGrid');
+            if (list.length === 0) {
+                grid.innerHTML = `
+                    <div style="grid-column: 1/-1; text-align: center; padding: 4rem; color: rgba(255, 255, 255, 0.8);">
+                        <p style="font-size: 1.15rem; margin-bottom: 0.5rem; font-weight: 600;">조건에 맞는 건의문이 없습니다.</p>
+                        <p style="font-size: 0.85rem; opacity: 0.8;">필터 또는 검색어를 수정해 보세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = list.map(sug => {
+                const dateStr = sug.created_at ? sug.created_at.split('T')[0] : '';
+                let badgeClass = 'badge-other';
+                if (sug.category === '시설') badgeClass = 'badge-facilities';
+                else if (sug.category === '급식') badgeClass = 'badge-meals';
+                else if (sug.category === '학업/수업') badgeClass = 'badge-academics';
+                else if (sug.category === '교칙/생활') badgeClass = 'badge-rules';
+
+                const escOriginal = sug.original_text.replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n');
+                const escGenerated = sug.generated_content.replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n');
+                const escTitle = sug.generated_title.replace(/'/g, "\\'").replace(/"/g, '\\"');
+                const authorInfo = sug.user ? `${sug.user.grade} ${sug.user.name}` : '알 수 없음';
+                const firstChar = sug.user ? sug.user.name[0] : 'U';
+
+                return `
+                    <div class="suggestion-card" onclick="openDetail('${sug.category}', '${escTitle}', '${authorInfo}', '${dateStr}', '${escOriginal}', '${escGenerated}')">
+                        <div class="card-top">
+                            <span class="category-badge ${badgeClass}">🌿 ${sug.category}</span>
+                            <span class="card-date">${dateStr}</span>
+                        </div>
+                        <div class="card-body">
+                            <h4 class="card-title">${sug.generated_title}</h4>
+                            <p class="card-desc">${sug.original_text}</p>
+                        </div>
+                        <div class="card-bottom">
+                            <div class="author-area">
+                                <div class="author-circle">${firstChar}</div>
+                                <span class="author-name">${authorInfo}</span>
+                            </div>
+                            <button class="card-action-btn delete-btn" onclick="event.stopPropagation(); deleteSuggestion(${sug.id})">삭제</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 상세 모달 열기
+        function openDetail(category, title, author, date, original, generated) {
+            const modal = document.getElementById('detailModal');
+            
+            const badge = document.getElementById('detailCategory');
+            badge.innerText = `🌿 ${category}`;
+            badge.className = 'category-badge';
+            
+            let badgeClass = 'badge-other';
+            if (category === '시설') badgeClass = 'badge-facilities';
+            else if (category === '급식') badgeClass = 'badge-meals';
+            else if (category === '학업/수업') badgeClass = 'badge-academics';
+            else if (category === '교칙/생활') badgeClass = 'badge-rules';
+            badge.classList.add(badgeClass);
+
+            document.getElementById('detailTitle').innerText = title;
+            document.getElementById('detailAuthor').innerText = `작성자: ${author}`;
+            document.getElementById('detailDate').innerText = `작성일: ${date}`;
+            document.getElementById('detailOriginal').innerText = original;
+            document.getElementById('detailGenerated').innerText = generated;
+
+            modal.classList.add('active');
+        }
+
+        async function viewDetail(sugId, category, formattedDate) {
+            try {
+                const response = await fetch(`/api/suggestions?search=`);
+                if (response.ok) {
+                    const list = await response.json();
+                    const sug = list.find(x => x.id === sugId);
+                    if (sug) {
+                        const author = sug.user ? `${sug.user.grade} ${sug.user.name}` : '알 수 없음';
+                        openDetail(
+                            sug.category, 
+                            sug.generated_title, 
+                            author, 
+                            formattedDate, 
+                            sug.original_text, 
+                            sug.generated_content
+                        );
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        // 건의글 삭제
+        async function deleteSuggestion(id) {
+            if (!confirm("건의글을 삭제하시겠습니까?")) return;
+
+            try {
+                const response = await fetch(`/api/suggestions/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    showToast("건의글이 성공적으로 삭제되었습니다.");
+                    fetchSuggestions();
+                } else {
+                    showToast("삭제 실패했습니다.");
+                }
+            } catch (err) {
+                console.error(err);
+                showToast("삭제 시 통신 오류가 발생했습니다.");
+            }
+        }
+    </script>
+</body>
+</html>
